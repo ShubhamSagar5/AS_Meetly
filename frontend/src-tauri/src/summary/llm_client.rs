@@ -123,6 +123,7 @@ pub async fn generate_summary(
     temperature: Option<f32>,
     top_p: Option<f32>,
     app_data_dir: Option<&PathBuf>,
+    resource_dir: Option<PathBuf>,
     cancellation_token: Option<&CancellationToken>,
 ) -> Result<String, String> {
     // Check if cancelled before starting
@@ -139,6 +140,7 @@ pub async fn generate_summary(
 
         return crate::summary::summary_engine::generate_with_builtin(
             app_data_dir,
+            resource_dir,
             model_name,
             system_prompt,
             user_prompt,

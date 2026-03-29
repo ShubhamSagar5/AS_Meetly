@@ -90,7 +90,7 @@ pub fn get_available_models() -> Vec<ModelDef> {
             template: "gemma3".to_string(),
             download_url: "https://meetily.towardsgeneralintelligence.com/models/gemma-3-4b-it-Q4_K_M.gguf".to_string(),
             size_mb: 2374,
-            context_size: 32768, // Supports 128k, but 32k is good for local·
+            context_size: 32768, // Supports 128k, but 32k is good for local
             layer_count: 35,
             sampling: SamplingParams {
                 temperature: 1.0,
@@ -99,6 +99,24 @@ pub fn get_available_models() -> Vec<ModelDef> {
                 stop_tokens: vec!["<end_of_turn>".to_string()],
             },
             description: "Balanced model. Great quality/speed trade-off. Requires ~3.5GB RAM.".to_string(),
+        },
+        // Qwen 3.5 4B - High Quality tier (Released March 2026)
+        ModelDef {
+            name: "qwen:3.5-4b".to_string(),
+            display_name: "Qwen 3.5 4B (Pro)".to_string(),
+            gguf_file: "qwen3.5-4b-instruct-q4_k_m.gguf".to_string(),
+            template: "chatml".to_string(),
+            download_url: "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/qwen3.5-4b-instruct-q4_k_m.gguf".to_string(),
+            size_mb: 2470,
+            context_size: 32768, // Massive 256k actual window, but 32k is great for local
+            layer_count: 35,
+            sampling: SamplingParams {
+                temperature: 0.7,
+                top_k: 40,
+                top_p: 0.9,
+                stop_tokens: vec!["<|im_end|>".to_string(), "<|im_start|>".to_string()],
+            },
+            description: "State-of-the-art 2026 model. Best for long meetings and complex summaries.".to_string(),
         },
     ]
 }
@@ -117,19 +135,54 @@ pub fn get_default_model() -> ModelDef {
 }
 
 /// Resolve model name to full file path in the models directory
-pub fn get_model_path(app_data_dir: &PathBuf, model_name: &str) -> Result<PathBuf> {
+/// Supports "Smart Discovery" - checks Resource folder (bundled) first, then AppData
+pub fn get_model_path(
+    app_data_dir: &PathBuf, 
+    resource_dir: Option<PathBuf>,
+    model_name: &str
+) -> Result<PathBuf> {
     let model = get_model_by_name(model_name)
         .ok_or_else(|| anyhow!("Unknown model: {}", model_name))?;
 
-    let models_dir = get_models_directory(app_data_dir);
-    let model_path = models_dir.join(&model.gguf_file);
+    // 1. Check in AppData first (USER Priority - allows for updates/overrides)
+    let app_models_dir = get_models_directory(app_data_dir);
+    let app_path = app_models_dir.join(&model.gguf_file);
+    
+    if app_path.exists() {
+        // Health Check: Ensure file is not empty/corrupted (0 bytes)
+        if let Ok(metadata) = app_path.metadata() {
+            if metadata.len() > 0 {
+                log::info!("Smart Discovery: Using user-downloaded model at {}", app_path.display());
+                return Ok(app_path);
+            } else {
+                log::warn!("Smart Discovery: AppData model is corrupted (0 bytes), falling back to resources.");
+            }
+        }
+    }
 
-    Ok(model_path)
+    // 2. Fallback to Resources (Bundled in the packet - Production Stability)
+    let res_rel_path = std::path::Path::new("models").join("MeetingSummary").join(&model.gguf_file);
+    if let Some(res_path) = crate::utils::resolve_resource_path(app_handle, res_rel_path.to_str().unwrap()) {
+        if res_path.exists() {
+            // Health Check for bundled
+            if let Ok(metadata) = res_path.metadata() {
+                if metadata.len() > 0 {
+                    log::info!("Smart Discovery: Using bundled factory model at {}", res_path.display());
+                    return Ok(res_path);
+                }
+            }
+        }
+    }
+
+    // If neither exists or both are corrupted, return the AppData path as the default 
+    // target (this will trigger a 'not found' error leading to a download prompt)
+    log::warn!("Smart Discovery: No valid model found for {}. Defaulting to AppData path.", model_name);
+    Ok(app_path)
 }
 
-/// Get the models directory path for built-in AI
+/// Get the models directory path for built-in AI in AppData
 pub fn get_models_directory(app_data_dir: &PathBuf) -> PathBuf {
-    app_data_dir.join("models").join("summary")
+    app_data_dir.join("models").join("MeetingSummary")
 }
 
 // ============================================================================
@@ -143,6 +196,15 @@ pub const GEMMA3_TEMPLATE: &str = "\
 <start_of_turn>user
 {user_prompt}<end_of_turn>
 <start_of_turn>model
+";
+
+/// ChatML template format (Used by Qwen, Llama 3, etc.)
+pub const CHATML_TEMPLATE: &str = "\
+<|im_start|>system
+{system_prompt}<|im_end|>
+<|im_start|>user
+{user_prompt}<|im_end|>
+<|im_start|>assistant
 ";
 
 /// Format a prompt using the specified template
@@ -161,6 +223,7 @@ pub fn format_prompt(
 ) -> Result<String> {
     let template = match template_name {
         "gemma3" => GEMMA3_TEMPLATE,
+        "chatml" => CHATML_TEMPLATE,
         _ => return Err(anyhow!("Unknown template: {}", template_name)),
     };
 

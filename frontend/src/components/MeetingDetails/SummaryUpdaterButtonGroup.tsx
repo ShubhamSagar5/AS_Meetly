@@ -12,6 +12,7 @@ interface SummaryUpdaterButtonGroupProps {
   onCopy: () => Promise<void>;
   onFind?: () => void;
   onOpenFolder: () => Promise<void>;
+  onExportExcel?: () => Promise<void>;
   hasSummary: boolean;
 }
 
@@ -22,6 +23,7 @@ export function SummaryUpdaterButtonGroup({
   onCopy,
   onFind,
   onOpenFolder,
+  onExportExcel,
   hasSummary
 }: SummaryUpdaterButtonGroupProps) {
   return (
@@ -67,23 +69,23 @@ export function SummaryUpdaterButtonGroup({
         <span className="hidden lg:inline">Copy</span>
       </Button>
 
-      {/* Find button */}
-      {/* {onFind && (
+      {/* Excel Export button */}
+      {onExportExcel && (
         <Button
           variant="outline"
           size="sm"
-          title="Find in Summary"
+          title="Download Excel MoM"
           onClick={() => {
-            Analytics.trackButtonClick('find_in_summary', 'meeting_details');
-            onFind();
+            Analytics.trackButtonClick('export_excel_mom', 'meeting_details');
+            onExportExcel();
           }}
           disabled={!hasSummary}
-          className="cursor-pointer"
+          className="cursor-pointer bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200"
         >
-          <Search />
-          <span className="hidden lg:inline">Find</span>
+          <span className="text-xs mr-1">📊</span>
+          <span className="hidden lg:inline">Excel MoM</span>
         </Button>
-      )} */}
+      )}
     </ButtonGroup>
   );
 }

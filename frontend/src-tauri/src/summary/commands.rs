@@ -4,6 +4,7 @@ use crate::database::repositories::{
 };
 use crate::state::AppState;
 use crate::summary::service::SummaryService;
+use crate::summary::excel_export::export_mom_to_excel;
 use log::{error as log_error, info as log_info, warn as log_warn};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Runtime};
@@ -274,4 +275,37 @@ pub async fn api_cancel_summary<R: Runtime>(
             "meeting_id": meeting_id,
         }))
     }
+}
+
+/// Exports the meeting minutes to a professional Excel format (for T&D Plant MoM)
+#[tauri::command]
+pub async fn api_export_mom_to_excel<R: Runtime>(
+    app: AppHandle<R>,
+    state: tauri::State<'_, AppState>,
+    meeting_id: String,
+) -> Result<String, String> {
+    log_info!("api_export_mom_to_excel called for meeting_id: {}", meeting_id);
+    let pool = state.db_manager.pool();
+
+    // 1. Get the summary data from the database
+    let process = SummaryProcessesRepository::get_summary_data(pool, &meeting_id)
+        .await
+        .map_err(|e| format!("Database error: {}", e))?
+        .ok_or_else(|| "No summary found for this meeting".to_string())?;
+
+    let result_json: serde_json::Value = process.result
+        .ok_or_else(|| "Summary generation is not complete or has no data".to_string())
+        .and_then(|r| serde_json::from_str(&r).map_err(|e| e.to_string()))?;
+
+    let markdown = result_json["markdown"]
+        .as_str()
+        .ok_or_else(|| "Markdown summary not found in result data".to_string())?;
+
+    // 2. Generate the Excel file using the helper
+    let excel_path = export_mom_to_excel(&app, markdown, &meeting_id)
+        .await
+        .map_err(|e| format!("Excel generation failed: {}", e))?;
+
+    // 3. Return the absolute path so the frontend can handle it (e.g. open/save as)
+    Ok(excel_path.to_string_lossy().to_string())
 }

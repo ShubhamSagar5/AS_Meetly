@@ -1164,6 +1164,35 @@ pub async fn open_external_url(url: String) -> Result<(), String> {
     }
 }
 
+#[tauri::command]
+pub async fn api_save_temp_file(temp_path: String, final_path: String) -> Result<(), String> {
+    log_info!("Moving temp file from {} to {}", temp_path, final_path);
+    
+    let temp = std::path::Path::new(&temp_path);
+    let final_p = std::path::Path::new(&final_path);
+
+    // Ensure parents exist
+    if let Some(parent) = final_p.parent() {
+        if !parent.exists() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("Failed to create destination directory: {}", e))?;
+        }
+    }
+
+    // Move file
+    std::fs::rename(temp, final_p).map_err(|e| {
+        // If rename fails (e.g. cross-device), try copy + remove
+        log_warn!("Rename failed, attempting copy: {}", e);
+        if let Err(copy_err) = std::fs::copy(temp, final_p) {
+            return format!("Failed to save file: {} (Copy failed: {})", e, copy_err);
+        }
+        let _ = std::fs::remove_file(temp);
+        Ok(())
+    })??;
+
+    Ok(())
+}
+
 // ===== CUSTOM OPENAI API COMMANDS =====
 
 /// Saves the custom OpenAI configuration

@@ -9,6 +9,7 @@ pub static WHISPER_ENGINE: Mutex<Option<Arc<WhisperEngine>>> = Mutex::new(None);
 
 // Global models directory path (set during app initialization)
 static MODELS_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
+static RESOURCE_DIR: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// Initialize the models directory path using app_data_dir
 /// This should be called during app setup before whisper_init
@@ -17,6 +18,11 @@ pub fn set_models_directory<R: Runtime>(app: &AppHandle<R>) {
         .expect("Failed to get app data dir");
 
     let models_dir = app_data_dir.join("models");
+    
+    // Resolve resource directory (the "Packet")
+    let resource_dir = app.path().resource_dir()
+        .expect("Failed to get resource dir")
+        .join("models");
 
     // Create directory if it doesn't exist
     if !models_dir.exists() {
@@ -27,9 +33,18 @@ pub fn set_models_directory<R: Runtime>(app: &AppHandle<R>) {
     }
 
     log::info!("Models directory set to: {}", models_dir.display());
+    log::info!("Resource directory (Models) detected at: {}", resource_dir.display());
 
-    let mut guard = MODELS_DIR.lock().unwrap();
-    *guard = Some(models_dir);
+    let mut dir_guard = MODELS_DIR.lock().unwrap();
+    *dir_guard = Some(models_dir);
+    
+    let mut res_guard = RESOURCE_DIR.lock().unwrap();
+    *res_guard = Some(resource_dir);
+}
+
+/// Get the configured resource directory
+fn get_resource_directory() -> Option<PathBuf> {
+    RESOURCE_DIR.lock().unwrap().clone()
 }
 
 /// Get the configured models directory
@@ -45,7 +60,9 @@ pub async fn whisper_init() -> Result<(), String> {
     }
 
     let models_dir = get_models_directory();
-    let engine = WhisperEngine::new_with_models_dir(models_dir)
+    let resource_dir = get_resource_directory();
+    
+    let engine = WhisperEngine::new_with_models_dir(models_dir, resource_dir)
         .map_err(|e| format!("Failed to initialize whisper engine: {}", e))?;
     *guard = Some(Arc::new(engine));
     Ok(())
@@ -89,21 +106,22 @@ fn discover_models_standalone() -> Result<Vec<ModelInfo>, String> {
     let mut models = Vec::new();
 
     for &(name, filename, size_mb, accuracy, speed, description) in model_configs {
-        let model_path = whisper_dir.join(filename);
-        let status = if model_path.exists() {
-            match std::fs::metadata(&model_path) {
-                Ok(metadata) => {
-                    let file_size_mb = metadata.len() / (1024 * 1024);
-                    if file_size_mb >= 1 {
-                        ModelStatus::Available
-                    } else {
-                        ModelStatus::Missing
-                    }
-                }
-                Err(_) => ModelStatus::Missing,
+        let resource_dir = get_resource_directory();
+        
+        let (model_path, status) = if let Some(res_dir) = resource_dir {
+            // Check in resources first (Professional folder: FinalTranscription)
+            let res_path = res_dir.join("FinalTranscription").join(filename);
+            if res_path.exists() {
+                (res_path, ModelStatus::Available)
+            } else {
+                let app_path = models_dir.join(filename);
+                let status = check_file_status(&app_path);
+                (app_path, status)
             }
         } else {
-            ModelStatus::Missing
+            let app_path = models_dir.join(filename);
+            let status = check_file_status(&app_path);
+            (app_path, status)
         };
 
         models.push(ModelInfo {
@@ -116,11 +134,31 @@ fn discover_models_standalone() -> Result<Vec<ModelInfo>, String> {
             description: description.to_string(),
         });
     }
-
+    
     let downloaded_count = models.iter().filter(|m| matches!(m.status, ModelStatus::Available)).count();
-    log::info!("Found {} downloaded Whisper models", downloaded_count);
+    log::info!("Found {} available Whisper models (Resource + AppData)", downloaded_count);
 
     Ok(models)
+}
+
+/// Helper to check file status for standalone discovery
+fn check_file_status(path: &PathBuf) -> crate::whisper_engine::ModelStatus {
+    use crate::whisper_engine::ModelStatus;
+    if path.exists() {
+        match std::fs::metadata(path) {
+            Ok(metadata) => {
+                let file_size_mb = metadata.len() / (1024 * 1024);
+                if file_size_mb >= 1 {
+                    ModelStatus::Available
+                } else {
+                    ModelStatus::Missing
+                }
+            }
+            Err(_) => ModelStatus::Missing,
+        }
+    } else {
+        ModelStatus::Missing
+    }
 }
 
 #[command]

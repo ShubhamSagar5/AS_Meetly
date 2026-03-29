@@ -1,3 +1,6 @@
+use tauri::{AppHandle, Manager};
+use std::path::PathBuf;
+
 pub fn format_timestamp(seconds: f64) -> String {
     let total_seconds = seconds as u64;
     let hours = total_seconds / 3600;
@@ -22,4 +25,18 @@ pub async fn open_system_settings(preference_pane: String) -> Result<(), String>
         .map_err(|e| format!("Failed to open system settings: {}", e))?;
 
     Ok(())
-} 
+}
+
+/// Resolves a path relative to the application's resource directory
+/// (Handles cross-platform differences between Windows, macOS, and Linux)
+pub fn resolve_resource_path(app: &AppHandle, sub_path: &str) -> Option<PathBuf> {
+    match app.path().resource_dir() {
+        Ok(resource_path) => {
+            Some(resource_path.join(sub_path))
+        }
+        Err(e) => {
+            log::error!("❌ [PathUtils] Failed to resolve resource directory: {}", e);
+            None
+        }
+    }
+}

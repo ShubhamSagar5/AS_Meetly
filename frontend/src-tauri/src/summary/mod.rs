@@ -31,6 +31,8 @@ pub struct CustomOpenAIConfig {
 }
 
 pub mod commands;
+pub mod excel_export;
+pub mod llm_client;
 pub mod llm_client;
 pub mod processor;
 pub mod service;
@@ -40,9 +42,9 @@ pub mod templates;
 
 // Re-export Tauri commands (with their generated __cmd__ variants)
 pub use commands::{
-    __cmd__api_cancel_summary, __cmd__api_get_summary, __cmd__api_process_transcript,
-    __cmd__api_save_meeting_summary, api_cancel_summary, api_get_summary,
-    api_process_transcript, api_save_meeting_summary,
+    __cmd__api_cancel_summary, __cmd__api_export_mom_to_excel, __cmd__api_get_summary,
+    __cmd__api_process_transcript, __cmd__api_save_meeting_summary, api_cancel_summary,
+    api_export_mom_to_excel, api_get_summary, api_process_transcript, api_save_meeting_summary,
 };
 
 // Re-export template commands

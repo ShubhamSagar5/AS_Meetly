@@ -216,8 +216,9 @@ impl SummaryService {
             100000  // Effectively unlimited for single-pass processing
         };
 
-        // Get app data directory for BuiltInAI provider
+        // Get app data directory and resource directory for BuiltInAI provider
         let app_data_dir = _app.path().app_data_dir().ok();
+        let resource_dir = _app.path().resource_dir().ok();
 
         // Generate summary
         let client = reqwest::Client::new();
@@ -236,6 +237,7 @@ impl SummaryService {
             custom_openai_temperature,
             custom_openai_top_p,
             app_data_dir.as_ref(),
+            resource_dir,
             Some(&cancellation_token),
         )
         .await;

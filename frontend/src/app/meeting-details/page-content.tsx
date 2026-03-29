@@ -134,6 +134,35 @@ export default function PageContent({
     meeting,
   });
 
+  // Handle Excel Export for T&D Plant template
+  const handleExportExcel = async () => {
+    try {
+      toast.loading("Generating Excel MoM...");
+      const tempPath = await invoke('api_export_mom_to_excel', { 
+        meetingId: meeting.id 
+      }) as string;
+
+      // Ask user where to save
+      const { save } = await import('@tauri-apps/plugin-dialog');
+      const savePath = await save({
+        defaultPath: `MoM_TD_Plant_${meeting.title.replace(/[^a-z0-9]/gi, '_')}.xlsx`,
+        filters: [{ name: 'Excel', extensions: ['xlsx'] }]
+      });
+
+      if (savePath) {
+        // Move file from temp to save path
+        await invoke('api_save_temp_file', { 
+          tempPath, 
+          finalPath: savePath 
+        });
+        toast.success("Excel MoM saved successfully!");
+      }
+    } catch (error) {
+      console.error("Excel export failed:", error);
+      toast.error("Failed to export to Excel");
+    }
+  };
+
   // Track page view
   useEffect(() => {
     Analytics.trackPageView('meeting_details');
@@ -224,6 +253,7 @@ export default function PageContent({
           availableTemplates={templates.availableTemplates}
           selectedTemplate={templates.selectedTemplate}
           onTemplateSelect={templates.handleTemplateSelection}
+          onExportExcel={templates.selectedTemplate === 'mom_td_plant' ? handleExportExcel : undefined}
           isModelConfigLoading={false}
           onOpenModelSettings={handleRegisterModalOpen}
         />

@@ -1,0 +1,37 @@
+{
+  "name": "MoM Format T&D Plant",
+  "description": "Professional Meeting Minutes extraction template matching the T&D Plant 9-column Excel format.",
+  "sections": [
+    {
+      "title": "Meeting Information",
+      "instruction": "Extract meeting title, date, time, venue, chair person, and recorder from the transcript.",
+      "format": "paragraph"
+    },
+    {
+      "title": "Attendees",
+      "instruction": "List all individuals who attended the meeting.",
+      "format": "list"
+    },
+    {
+      "title": "Absent",
+      "instruction": "List all individuals who were specifically mentioned as absent or were expected but not present.",
+      "format": "list"
+    },
+    {
+      "title": "Key Discussion Points",
+      "instruction": "Summarize the core operational topics and issues discussed.",
+      "format": "paragraph"
+    },
+    {
+      "title": "Action Items",
+      "instruction": "Extract all detailed action items. For each item identify the type (Action / Direction / Information), review forum, description, responsible person, target date, current status (Open or Closed), SIL number if mentioned, and any remarks.",
+      "format": "table",
+      "item_format": "| Sr.No | Action/Direction/Information | Review Forum | Description | Responsibility | Target Date | Open/Closed | SIL No. | Remark |"
+    },
+    {
+      "title": "Next Meeting",
+      "instruction": "Note the proposed follow-up meeting details if mentioned.",
+      "format": "paragraph"
+    }
+  ]
+}

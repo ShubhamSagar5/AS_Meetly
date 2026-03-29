@@ -90,16 +90,23 @@
         ],
         "createUpdaterArtifacts": true,
         "icon": [
-            "icons/icon.png",
-            "icons/app_icon.icns",
-            "icons/app_icon.ico"
+            "icons/32x32.png",
+            "icons/128x128.png",
+            "icons/128x128@2x.png",
+            "icons/icon.icns",
+            "icons/icon.ico"
         ],
         "resources": [
-            "templates/*.json"
+            "templates/*.json",
+            "models/FinalTranscription/*",
+            "models/LiveText/**/*",
+            "models/MeetingSummary/**/*",
+            "../../MoM Format_T&D Plant.xlsx"
         ],
         "externalBin": [
             "binaries/llama-helper",
-            "binaries/ffmpeg"
+            "binaries/ffmpeg",
+            "binaries/ffprobe"
         ],
         "macOS": {
             "entitlements": "entitlements.plist",

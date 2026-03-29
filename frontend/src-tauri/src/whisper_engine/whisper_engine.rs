@@ -34,6 +34,7 @@ pub struct ModelInfo {
 
 pub struct WhisperEngine {
     models_dir: PathBuf,
+    resource_dir: Option<PathBuf>,
     current_context: Arc<RwLock<Option<WhisperContext>>>,
     current_model: Arc<RwLock<Option<String>>>,
     available_models: Arc<RwLock<HashMap<String, ModelInfo>>>,
@@ -78,9 +79,9 @@ impl WhisperEngine {
         Self::new_with_models_dir(None)
     }
 
-    /// Create a new WhisperEngine with optional custom models directory
+    /// Create a new WhisperEngine with optional custom models directory and resource directory
     /// If models_dir is None, uses default location (app data dir for production, local for dev)
-    pub fn new_with_models_dir(models_dir: Option<PathBuf>) -> Result<Self> {
+    pub fn new_with_models_dir(models_dir: Option<PathBuf>, resource_dir: Option<PathBuf>) -> Result<Self> {
         // PERFORMANCE: Suppress verbose whisper.cpp and Metal logs
         // These C library logs bypass Rust logging and clutter output
         // Set environment variables to reduce C library verbosity
@@ -149,6 +150,7 @@ impl WhisperEngine {
         
         let engine = Self {
             models_dir,
+            resource_dir,
             current_context: Arc::new(RwLock::new(None)),
             current_model: Arc::new(RwLock::new(None)),
             available_models: Arc::new(RwLock::new(HashMap::new())),
@@ -173,64 +175,20 @@ impl WhisperEngine {
         let model_configs = WHISPER_MODEL_CATALOG;
 
         for &(name, filename, size_mb, accuracy, speed, description) in model_configs {
-            let model_path = models_dir.join(filename);
-            let status = if model_path.exists() {
-                // Check if file size is reasonable (at least 1MB for a valid model)
-                match std::fs::metadata(&model_path) {
-                    Ok(metadata) => {
-                        let file_size_bytes = metadata.len();
-                        let file_size_mb = file_size_bytes / (1024 * 1024);
-                        let expected_min_size_mb = (size_mb as f64 * 0.9) as u64; // Allow 90% of expected size as minimum for more accurate corruption detection
-
-                        if file_size_mb >= expected_min_size_mb && file_size_mb > 1 {
-                            // File size looks good, but let's also check if it's a valid GGML file
-                            match self.validate_model_file(&model_path).await {
-                                Ok(_) => ModelStatus::Available,
-                                Err(_) => {
-                                    log::warn!("Model file {} has correct size but appears corrupted (failed validation)",
-                                             filename);
-                                    ModelStatus::Corrupted {
-                                        file_size: file_size_bytes,
-                                        expected_min_size: (expected_min_size_mb * 1024 * 1024) as u64
-                                    }
-                                }
-                            }
-                        } else if file_size_mb > 0 {
-                            // File exists but is smaller than expected
-                            // Check if this model is currently being downloaded
-                            let models_guard = self.available_models.read().await;
-                            if let Some(existing_model) = models_guard.get(name) {
-                                match &existing_model.status {
-                                    ModelStatus::Downloading { progress } => {
-                                        log::debug!("Model {} appears to be downloading ({} MB so far, {}% complete)",
-                                                  filename, file_size_mb, progress);
-                                        ModelStatus::Downloading { progress: *progress }
-                                    }
-                                    _ => {
-                                        log::warn!("Model file {} exists but is corrupted ({} MB, expected ~{} MB)",
-                                                 filename, file_size_mb, size_mb);
-                                        ModelStatus::Corrupted {
-                                            file_size: file_size_bytes,
-                                            expected_min_size: (expected_min_size_mb * 1024 * 1024) as u64
-                                        }
-                                    }
-                                }
-                            } else {
-                                log::warn!("Model file {} exists but is corrupted ({} MB, expected ~{} MB)",
-                                         filename, file_size_mb, size_mb);
-                                ModelStatus::Corrupted {
-                                    file_size: file_size_bytes,
-                                    expected_min_size: (expected_min_size_mb * 1024 * 1024) as u64
-                                }
-                            }
-                        } else {
-                            ModelStatus::Missing
-                        }
-                    }
-                    Err(_) => ModelStatus::Missing
+            let (model_path, status) = if let Some(ref res_dir) = self.resource_dir {
+                // Check in resources first (Professional folder: FinalTranscription)
+                let res_path = res_dir.join("FinalTranscription").join(filename);
+                if res_path.exists() {
+                     (res_path, ModelStatus::Available)
+                } else {
+                    let app_path = models_dir.join(filename);
+                    let status = self.get_file_status(&app_path, size_mb, name).await;
+                    (app_path, status)
                 }
             } else {
-                ModelStatus::Missing
+                let app_path = models_dir.join(filename);
+                let status = self.get_file_status(&app_path, size_mb, name).await;
+                (app_path, status)
             };
             
             let model_info = ModelInfo {
@@ -1133,5 +1091,44 @@ impl WhisperEngine {
         }
 
         Ok(())
+    }
+
+    /// Internal helper to check file status with validation
+    async fn get_file_status(&self, path: &PathBuf, size_mb: u32, name: &str) -> ModelStatus {
+        if !path.exists() {
+            return ModelStatus::Missing;
+        }
+
+        match std::fs::metadata(path) {
+            Ok(metadata) => {
+                let file_size_bytes = metadata.len();
+                let file_size_mb = file_size_bytes / (1024 * 1024);
+                let expected_min_size_mb = (size_mb as f64 * 0.9) as u64;
+
+                if file_size_mb >= expected_min_size_mb && file_size_mb > 1 {
+                    match self.validate_model_file(path).await {
+                        Ok(_) => ModelStatus::Available,
+                        Err(_) => ModelStatus::Corrupted {
+                            file_size: file_size_bytes,
+                            expected_min_size: (expected_min_size_mb * 1024 * 1024) as u64
+                        }
+                    }
+                } else if file_size_mb > 0 {
+                    let models_guard = self.available_models.read().await;
+                    if let Some(existing_model) = models_guard.get(name) {
+                        if let ModelStatus::Downloading { progress } = existing_model.status {
+                            return ModelStatus::Downloading { progress };
+                        }
+                    }
+                    ModelStatus::Corrupted {
+                        file_size: file_size_bytes,
+                        expected_min_size: (expected_min_size_mb * 1024 * 1024) as u64
+                    }
+                } else {
+                    ModelStatus::Missing
+                }
+            }
+            Err(_) => ModelStatus::Missing
+        }
     }
 }

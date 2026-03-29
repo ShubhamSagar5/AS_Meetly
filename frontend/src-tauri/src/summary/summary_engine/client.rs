@@ -73,7 +73,11 @@ async fn get_sidecar_manager() -> Result<Arc<SidecarManager>> {
 }
 
 /// Get cached model path with read-through caching to avoid repeated filesystem I/O
-fn get_cached_model_path(app_data_dir: &PathBuf, model_name: &str) -> Result<PathBuf> {
+fn get_cached_model_path(
+    app_data_dir: &PathBuf, 
+    resource_dir: Option<PathBuf>,
+    model_name: &str
+) -> Result<PathBuf> {
     // Try read lock first (fast path for cache hits)
     {
         let cache = MODEL_PATH_CACHE.read().unwrap();
@@ -96,7 +100,7 @@ fn get_cached_model_path(app_data_dir: &PathBuf, model_name: &str) -> Result<Pat
     }
 
     // Resolve model path (involves model lookup + filesystem operations)
-    let model_path = models::get_model_path(app_data_dir, model_name)?;
+    let model_path = models::get_model_path(app_data_dir, resource_dir, model_name)?;
 
     if !model_path.exists() {
         return Err(anyhow!(
@@ -128,6 +132,7 @@ fn get_cached_model_path(app_data_dir: &PathBuf, model_name: &str) -> Result<Pat
 /// Generated text
 pub async fn generate_with_builtin(
     app_data_dir: &PathBuf,
+    resource_dir: Option<PathBuf>,
     model_name: &str,
     system_prompt: &str,
     user_prompt: &str,
@@ -148,7 +153,7 @@ pub async fn generate_with_builtin(
         .ok_or_else(|| anyhow!("Unknown model: {}", model_name))?;
 
     // Resolve model path with caching (avoids repeated filesystem I/O)
-    let model_path = get_cached_model_path(app_data_dir, model_name)?;
+    let model_path = get_cached_model_path(app_data_dir, resource_dir, model_name)?;
 
     // Apply model-specific chat template
     let formatted_prompt =

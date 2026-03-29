@@ -171,6 +171,7 @@ pub async fn generate_meeting_summary(
     temperature: Option<f32>,
     top_p: Option<f32>,
     app_data_dir: Option<&PathBuf>,
+    resource_dir: Option<PathBuf>,
     cancellation_token: Option<&CancellationToken>,
 ) -> Result<(String, i64), String> {
     // Check cancellation at the start
@@ -240,6 +241,7 @@ pub async fn generate_meeting_summary(
                 temperature,
                 top_p,
                 app_data_dir,
+                resource_dir.clone(),
                 cancellation_token,
             )
             .await
@@ -295,6 +297,7 @@ pub async fn generate_meeting_summary(
                 temperature,
                 top_p,
                 app_data_dir,
+                resource_dir.clone(),
                 cancellation_token,
             )
             .await?
@@ -370,6 +373,7 @@ pub async fn generate_meeting_summary(
         temperature,
         top_p,
         app_data_dir,
+        resource_dir,
         cancellation_token,
     )
     .await?;

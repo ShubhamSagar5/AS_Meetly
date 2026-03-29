@@ -486,13 +486,20 @@ pub fn run() {
 
             // Initialize bundled templates directory for dynamic template discovery
             log::info!("Initializing bundled templates directory...");
-            if let Ok(resource_path) = _app.handle().path().resource_dir() {
-                let templates_dir = resource_path.join("templates");
+            if let Some(templates_dir) = utils::resolve_resource_path(_app.handle(), "templates") {
                 log::info!("Setting bundled templates directory to: {:?}", templates_dir);
                 summary::templates::set_bundled_templates_dir(templates_dir);
             } else {
                 log::warn!("Failed to resolve resource directory for templates");
             }
+
+            // Verify professional Excel template existence
+            summary::excel_export::check_template_exists(_app.handle());
+
+            // Clean up old temporary exports in the background (zero performance impact)
+            tauri::async_runtime::spawn(async move {
+                summary::excel_export::cleanup_temporary_exports();
+            });
 
             Ok(())
         })
@@ -626,6 +633,7 @@ pub fn run() {
             api::test_backend_connection,
             api::debug_backend_connection,
             api::open_external_url,
+            api::api_save_temp_file,
             // Custom OpenAI commands
             api::api_save_custom_openai_config,
             api::api_get_custom_openai_config,
