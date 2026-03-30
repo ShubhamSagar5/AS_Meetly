@@ -125,7 +125,7 @@ impl ParakeetEngine {
     /// Create a new Parakeet engine with optional custom models directory
     pub fn new_with_models_dir(models_dir: Option<PathBuf>) -> Result<Self> {
         let models_dir = if let Some(dir) = models_dir {
-            dir.join("parakeet") // Parakeet models in subdirectory
+            dir.join("LiveText") // LiveText models in subdirectory
         } else {
             // Fallback to default location
             let current_dir = std::env::current_dir()
@@ -133,7 +133,7 @@ impl ParakeetEngine {
 
             if cfg!(debug_assertions) {
                 // Development mode
-                current_dir.join("models").join("parakeet")
+                current_dir.join("models").join("LiveText")
             } else {
                 // Production mode
                 dirs::data_dir()
@@ -141,7 +141,7 @@ impl ParakeetEngine {
                     .ok_or_else(|| anyhow!("Could not find system data directory"))?
                     .join("Meetily")
                     .join("models")
-                    .join("parakeet")
+                    .join("LiveText")
             }
         };
 

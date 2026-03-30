@@ -17,12 +17,12 @@ pub fn set_models_directory<R: Runtime>(app: &AppHandle<R>) {
     let app_data_dir = app.path().app_data_dir()
         .expect("Failed to get app data dir");
 
-    let models_dir = app_data_dir.join("models");
+    let models_dir = app_data_dir.join("models").join("FinalTranscription");
     
     // Resolve resource directory (the "Packet")
     let resource_dir = app.path().resource_dir()
         .expect("Failed to get resource dir")
-        .join("models");
+        .join("models").join("FinalTranscription");
 
     // Create directory if it doesn't exist
     if !models_dir.exists() {
@@ -110,7 +110,7 @@ fn discover_models_standalone() -> Result<Vec<ModelInfo>, String> {
         
         let (model_path, status) = if let Some(res_dir) = resource_dir {
             // Check in resources first (Professional folder: FinalTranscription)
-            let res_path = res_dir.join("FinalTranscription").join(filename);
+            let res_path = res_dir.join(filename);
             if res_path.exists() {
                 (res_path, ModelStatus::Available)
             } else {
